@@ -16,6 +16,7 @@ export default function TournamentView() {
   const [standings, setStandings] = useState([])
   const [zoneMatches, setZoneMatches] = useState([])
   const [playoffs, setPlayoffs] = useState(null)
+  const [rankingByDni, setRankingByDni] = useState({})
   const [loading, setLoading] = useState(true)
   const [venues, setVenues] = useState([])
 
@@ -68,8 +69,37 @@ export default function TournamentView() {
         else setZoneMatches([])
       } else if (activeTab === 'playoffs') {
         const response = await api.get(`/api/tournament-categories/playoffs?tournament_category_id=${selectedCategory}`)
-        if (response.data.ok) setPlayoffs(response.data.data)
-        else setPlayoffs(null)
+        if (response.data.ok) {
+          setPlayoffs(response.data.data)
+
+          if (Number(id) === 19) {
+            const tournamentCategory = tournament?.categories?.find(
+              category => Number(category.id) === Number(selectedCategory)
+            )
+            const categoryId = tournamentCategory?.category_id
+
+            if (categoryId) {
+              try {
+                const rankingResponse = await api.get(`/api/public/ranking?category_id=${categoryId}`)
+                const ranking = rankingResponse.data.ok ? rankingResponse.data.data : []
+                setRankingByDni(
+                  ranking.reduce((pointsByDni, player) => {
+                    pointsByDni[player.dni] = player.totalPoints
+                    return pointsByDni
+                  }, {})
+                )
+              } catch (rankingError) {
+                console.error('Error fetching ranking for playoffs:', rankingError)
+                setRankingByDni({})
+              }
+            }
+          } else {
+            setRankingByDni({})
+          }
+        } else {
+          setPlayoffs(null)
+          setRankingByDni({})
+        }
       }
     } catch (error) {
       console.error('Error fetching category data:', error)
@@ -92,7 +122,16 @@ export default function TournamentView() {
   const getPlayoffTeamLabel = (match, side) => {
     const team = side === 'home' ? match.teamHome : match.teamAway
     if (team?.player1 && team?.player2) {
-      return `${team.player1.nombre} ${team.player1.apellido} / ${team.player2.nombre} ${team.player2.apellido}`
+      const player1Name = `${team.player1.nombre} ${team.player1.apellido}`
+      const player2Name = `${team.player2.nombre} ${team.player2.apellido}`
+
+      if (Number(id) === 19) {
+        const player1Points = rankingByDni[team.player1.dni] || 0
+        const player2Points = rankingByDni[team.player2.dni] || 0
+        return `${player1Name} (${player1Points} pts) / ${player2Name} (${player2Points} pts) (${player1Points + player2Points} pts)`
+      }
+
+      return `${player1Name} / ${player2Name}`
     }
 
     const sourceZoneId = side === 'home' ? match.home_source_zone_id : match.away_source_zone_id

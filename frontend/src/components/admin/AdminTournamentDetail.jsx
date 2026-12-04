@@ -17,6 +17,7 @@ export default function AdminTournamentDetail() {
   const [zones, setZones] = useState([])
   const [zoneMatches, setZoneMatches] = useState([])
   const [playoffs, setPlayoffs] = useState(null)
+  const [rankingByDni, setRankingByDni] = useState({})
   const [showCategoryModal, setShowCategoryModal] = useState(false)
   const [showZoneModal, setShowZoneModal] = useState(false)
   const [showManualZoneModal, setShowManualZoneModal] = useState(false)
@@ -98,7 +99,29 @@ export default function AdminTournamentDetail() {
         if (response.data.ok) setZoneMatches(response.data.data)
       } else if (activeTab === 'playoffs') {
         const response = await api.get(`/api/tournament-categories/playoffs?tournament_category_id=${selectedCategory}`)
-        if (response.data.ok) setPlayoffs(response.data.data)
+        if (response.data.ok) {
+          setPlayoffs(response.data.data)
+
+          if (Number(id) === 19) {
+            const tournamentCategory = tournament?.categories?.find(
+              category => Number(category.id) === Number(selectedCategory)
+            )
+            const categoryId = tournamentCategory?.category_id
+
+            if (categoryId) {
+              const rankingResponse = await api.get(`/api/public/ranking?category_id=${categoryId}`)
+              const ranking = rankingResponse.data.ok ? rankingResponse.data.data : []
+              setRankingByDni(
+                ranking.reduce((pointsByDni, player) => {
+                  pointsByDni[player.dni] = player.totalPoints
+                  return pointsByDni
+                }, {})
+              )
+            }
+          } else {
+            setRankingByDni({})
+          }
+        }
       }
     } catch (error) {
       console.error('Error fetching category data:', error)
@@ -683,6 +706,12 @@ export default function AdminTournamentDetail() {
   const getPlayoffTeamLabel = (match, side) => {
     const team = side === 'home' ? match.teamHome : match.teamAway
     if (team?.player1 && team?.player2) {
+      if (Number(id) === 19) {
+        const player1Points = rankingByDni[team.player1.dni] || 0
+        const player2Points = rankingByDni[team.player2.dni] || 0
+        return `${team.player1.nombre} ${team.player1.apellido} (${player1Points} pts) / ${team.player2.nombre} ${team.player2.apellido} (${player2Points} pts) (${player1Points + player2Points} pts)`
+      }
+
       return `${team.player1.nombre} ${team.player1.apellido} / ${team.player2.nombre} ${team.player2.apellido}`
     }
 
