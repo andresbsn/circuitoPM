@@ -101,7 +101,7 @@ export default function AdminTournamentDetail() {
 
             if (categoryId) {
               try {
-                const rankingResponse = await api.get(`/api/public/ranking?category_id=${categoryId}`)
+                const rankingResponse = await api.get(`/api/tournament-categories/ranking?category_id=${categoryId}`)
                 const ranking = rankingResponse.data.ok ? rankingResponse.data.data : []
                 const pointsByDni = ranking.reduce((result, player) => {
                   result[player.dni] = player.totalPoints
@@ -141,7 +141,7 @@ export default function AdminTournamentDetail() {
             const categoryId = tournamentCategory?.category_id
 
             if (categoryId) {
-              const rankingResponse = await api.get(`/api/public/ranking?category_id=${categoryId}`)
+              const rankingResponse = await api.get(`/api/tournament-categories/ranking?category_id=${categoryId}`)
               const ranking = rankingResponse.data.ok ? rankingResponse.data.data : []
               setRankingByDni(
                 ranking.reduce((pointsByDni, player) => {

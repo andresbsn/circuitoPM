@@ -80,7 +80,7 @@ export default function TournamentView() {
 
             if (categoryId) {
               try {
-                const rankingResponse = await api.get(`/api/public/ranking?category_id=${categoryId}`)
+                const rankingResponse = await api.get(`/api/tournament-categories/ranking?category_id=${categoryId}`)
                 const ranking = rankingResponse.data.ok ? rankingResponse.data.data : []
                 setRankingByDni(
                   ranking.reduce((pointsByDni, player) => {
