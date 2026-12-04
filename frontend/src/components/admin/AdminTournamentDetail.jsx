@@ -90,7 +90,39 @@ export default function AdminTournamentDetail() {
     try {
       if (activeTab === 'registrations') {
         const response = await api.get(`/api/admin/registrations?tournamentCategoryId=${selectedCategory}`)
-        if (response.data.ok) setRegistrations(response.data.data)
+        if (response.data.ok) {
+          const registrationsData = response.data.data
+
+          if (Number(id) === 19) {
+            const tournamentCategory = tournament?.categories?.find(
+              category => Number(category.id) === Number(selectedCategory)
+            )
+            const categoryId = tournamentCategory?.category_id
+
+            if (categoryId) {
+              try {
+                const rankingResponse = await api.get(`/api/public/ranking?category_id=${categoryId}`)
+                const ranking = rankingResponse.data.ok ? rankingResponse.data.data : []
+                const pointsByDni = ranking.reduce((result, player) => {
+                  result[player.dni] = player.totalPoints
+                  return result
+                }, {})
+
+                setRankingByDni(pointsByDni)
+                registrationsData.sort(
+                  (a, b) => getTeamRankingTotal(b, pointsByDni) - getTeamRankingTotal(a, pointsByDni)
+                )
+              } catch (rankingError) {
+                console.error('Error fetching ranking for registrations:', rankingError)
+                setRankingByDni({})
+              }
+            }
+          } else {
+            setRankingByDni({})
+          }
+
+          setRegistrations(registrationsData)
+        }
       } else if (activeTab === 'zones') {
         const response = await api.get(`/api/tournament-categories/zones?tournament_category_id=${selectedCategory}`)
         if (response.data.ok) setZones(response.data.data)
@@ -735,6 +767,18 @@ export default function AdminTournamentDetail() {
     return 'TBD'
   }
 
+  const getTeamRankingTotal = (registration, points = rankingByDni) => {
+    const player1Points = points[registration.team?.player1?.dni] || 0
+    const player2Points = points[registration.team?.player2?.dni] || 0
+    return player1Points + player2Points
+  }
+
+  const getTeamRankingText = (registration) => {
+    const player1Points = rankingByDni[registration.team?.player1?.dni] || 0
+    const player2Points = rankingByDni[registration.team?.player2?.dni] || 0
+    return `${player1Points} pts + ${player2Points} pts = ${player1Points + player2Points} pts`
+  }
+
   const getZoneMatchTeamLabel = (match, side) => {
     const team = side === 'home' ? match.teamHome : match.teamAway
     if (team?.player1 && team?.player2) {
@@ -955,6 +999,9 @@ export default function AdminTournamentDetail() {
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pareja</th>
+                    {Number(id) === 19 && (
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Puntos ranking</th>
+                    )}
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Categorías Base</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Estado</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Acciones</th>
@@ -966,6 +1013,11 @@ export default function AdminTournamentDetail() {
                       <td className="px-6 py-4 text-sm text-gray-900">
                         {reg.team.player1.nombre} {reg.team.player1.apellido} / {reg.team.player2.nombre} {reg.team.player2.apellido}
                       </td>
+                      {Number(id) === 19 && (
+                        <td className="px-6 py-4 text-sm font-semibold text-primary-700 whitespace-nowrap">
+                          {getTeamRankingText(reg)}
+                        </td>
+                      )}
                       <td className="px-6 py-4 text-sm text-gray-500">
                         {reg.team.player1.categoriaBase.name} ({reg.team.player1.categoriaBase.gender}) / {reg.team.player2.categoriaBase.name} ({reg.team.player2.categoriaBase.gender})
                       </td>
@@ -1021,6 +1073,11 @@ export default function AdminTournamentDetail() {
                            <p className="text-xs text-gray-500 mt-1">
                              Cats: {reg.team.player1.categoriaBase.name} / {reg.team.player2.categoriaBase.name}
                            </p>
+                           {Number(id) === 19 && (
+                             <p className="text-xs font-semibold text-primary-700 mt-1">
+                               Ranking: {getTeamRankingText(reg)}
+                             </p>
+                           )}
                            {reg.schedule_problems && (
                              <p className="text-xs text-yellow-600 mt-1 italic">
                                <span className="font-semibold">Nota:</span> {reg.schedule_problems}
