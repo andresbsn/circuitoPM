@@ -242,13 +242,19 @@ export default function AdminTournamentDetail() {
     if (playoffMode === 'direct') {
       const matchesToSend = manualPlayoffConfig.matches.map(m => ({
         match_number: m.match_number,
-        home_team_id: Number(m.home.team_id),
-        away_team_id: Number(m.away.team_id)
+        home_team_id: m.home.team_id ? Number(m.home.team_id) : null,
+        away_team_id: m.away.team_id ? Number(m.away.team_id) : null
       }))
 
-      const selectedTeamIds = matchesToSend.flatMap(m => [m.home_team_id, m.away_team_id])
-      if (selectedTeamIds.some(teamId => !teamId) || new Set(selectedTeamIds).size !== selectedTeamIds.length) {
-        setToast({ message: 'Debe seleccionar 2 parejas distintas en cada cruce, sin repetirlas', type: 'error' })
+      const selectedTeamIds = matchesToSend
+        .flatMap(m => [m.home_team_id, m.away_team_id])
+        .filter(Boolean)
+      if (matchesToSend.some(m => !m.home_team_id && !m.away_team_id)) {
+        setToast({ message: 'Cada cruce debe tener al menos una pareja. El otro lugar puede ser BYE', type: 'error' })
+        return
+      }
+      if (selectedTeamIds.length < 2 || new Set(selectedTeamIds).size !== selectedTeamIds.length) {
+        setToast({ message: 'Debe seleccionar parejas distintas, sin repetirlas', type: 'error' })
         return
       }
 
@@ -1862,7 +1868,7 @@ export default function AdminTournamentDetail() {
                               setManualPlayoffConfig({ ...manualPlayoffConfig, matches: newMatches })
                             }}
                           >
-                            <option value="">Seleccione una pareja</option>
+                            <option value="">BYE / Vacío</option>
                             {registrations.map(registration => (
                               <option key={registration.team_id} value={registration.team_id}>
                                 {registration.team?.player1?.nombre} {registration.team?.player1?.apellido} / {registration.team?.player2?.nombre} {registration.team?.player2?.apellido}

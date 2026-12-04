@@ -484,8 +484,14 @@ async function willMatchHaveWinner(match, transaction) {
   if (match.winner_team_id) return true;
 
   if (match.round_number === 1) {
-    // En ronda 1, tiene ganador si hay al menos una zona de origen
-    return !!(match.home_source_zone_id || match.away_source_zone_id);
+    // En ronda 1, puede provenir de una zona o estar cargado directamente
+    // en el cuadro (modo Master/cuadro directo).
+    return !!(
+      match.home_source_zone_id ||
+      match.away_source_zone_id ||
+      match.team_home_id ||
+      match.team_away_id
+    );
   }
 
   // En rondas superiores, tiene ganador si al menos uno de sus partidos padres tiene ganador
@@ -777,9 +783,14 @@ async function generateDirectBracketManual(tournamentCategoryId, matches, totalS
       throw new Error('Los cruces deben estar numerados consecutivamente');
     }
 
-    const teamIds = orderedMatches.flatMap(match => [match.home_team_id, match.away_team_id]);
-    if (teamIds.some(teamId => !Number.isInteger(Number(teamId))) || new Set(teamIds.map(Number)).size !== teamIds.length) {
-      throw new Error('Cada pareja debe estar cargada una sola vez en el cuadro');
+    const teamIds = orderedMatches.flatMap(match => [match.home_team_id, match.away_team_id])
+      .filter(teamId => teamId !== null && teamId !== undefined && teamId !== '');
+    if (teamIds.length < 2 || teamIds.some(teamId => !Number.isInteger(Number(teamId))) || new Set(teamIds.map(Number)).size !== teamIds.length) {
+      throw new Error('Debe cargar al menos 2 parejas, y cada pareja debe aparecer una sola vez en el cuadro');
+    }
+
+    if (orderedMatches.some(match => !match.home_team_id && !match.away_team_id)) {
+      throw new Error('Cada cruce debe tener al menos una pareja. El otro lugar puede quedar como BYE');
     }
 
     const registrations = await Registration.findAll({
@@ -839,8 +850,16 @@ async function generateDirectBracketManual(tournamentCategoryId, matches, totalS
 
         if (round === 1) {
           const configuredMatch = orderedMatches[i];
-          match.team_home_id = Number(configuredMatch.home_team_id);
-          match.team_away_id = Number(configuredMatch.away_team_id);
+          match.team_home_id = configuredMatch.home_team_id ? Number(configuredMatch.home_team_id) : null;
+          match.team_away_id = configuredMatch.away_team_id ? Number(configuredMatch.away_team_id) : null;
+
+          if (match.team_home_id && !match.team_away_id) {
+            match.status = 'bye';
+            match.winner_team_id = match.team_home_id;
+          } else if (match.team_away_id && !match.team_home_id) {
+            match.status = 'bye';
+            match.winner_team_id = match.team_away_id;
+          }
         }
 
         allMatches.push(match);
@@ -875,6 +894,17 @@ async function generateDirectBracketManual(tournamentCategoryId, matches, totalS
         { next_match_id: tempIdToDbIdMap.get(nextMatchTempId) || null },
         { where: { id: realId }, transaction }
       );
+    }
+
+    // Propagar los BYE de la primera ronda una vez que todos los IDs reales
+    // y las relaciones entre partidos fueron creados.
+    for (const matchData of allMatches) {
+      if (matchData.status === 'bye') {
+        const realId = tempIdToDbIdMap.get(matchData.id);
+        if (realId) {
+          await advanceWinnerToNextMatch(realId, transaction);
+        }
+      }
     }
 
     await TournamentCategory.update(
